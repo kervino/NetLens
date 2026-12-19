@@ -46,3 +46,18 @@ environment's Python:
   within fixed 60-second windows
 - Alerts indicate possible suspicious activity,
   not confirmed attacks
+
+
+## Purple-Team Validation Lab
+
+NetLens includes an offline security detection
+validation lab with labelled synthetic traffic,
+detection effectiveness metrics, TCP handshake
+analysis and structured security alerts.
+
+- 18 passing automated tests
+- Seven synthetic validation scenarios
+- Context-aware alert triage
+- JSON and text security reports
+
+[View the technical case study](docs/purple-team-validation.md)

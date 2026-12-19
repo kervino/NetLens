@@ -4,6 +4,8 @@ from argparse import ArgumentParser
 from scapy.error import Scapy_Exception
 import json
 from detections import detect_syn_scans
+from triage import enrich_syn_findings
+from alerts import build_security_alerts
 
 
 def analyze_protocols(packets):
@@ -205,6 +207,26 @@ if not scan_findings:
     print("No potential TCP SYN port scans detected.")
 
 
+# Enrich potential scan findings without suppressing original alerts.
+enriched_findings = enrich_syn_findings(packets, scan_findings)
+security_alerts = build_security_alerts(pcap_path.name, enriched_findings)
+
+print("\nSecurity Alert Triage")
+print("---------------------")
+if security_alerts:
+    for alert in security_alerts:
+        print(f"Alert: {alert['alert_id']} | {alert['title']}")
+        print(f"Review priority: {alert['review_priority']}")
+        print(
+            "Completed handshakes: "
+            f"{alert['evidence']['completed_handshakes']} / "
+            f"{alert['evidence']['observed_syn_attempts']}"
+        )
+        print(f"Assessment: {alert['assessment']}")
+else:
+    print("No security alerts generated.")
+
+
 # Generate a network traffic report
 print("\nGenerating NetLens Report...")
 
@@ -281,6 +303,29 @@ else:
 
 
 
+# Append structured alert evidence to the text report.
+report_lines.extend(["", "SECURITY ALERT TRIAGE", "---------------------"])
+if security_alerts:
+    for alert in security_alerts:
+        report_lines.extend([
+            "",
+            f"Alert: {alert['alert_id']} | {alert['title']}",
+            f"Rule: {alert['rule_id']}",
+            f"Review priority: {alert['review_priority']}",
+            f"Window start (UTC): {alert['window_start_utc']}",
+            f"Source: {alert['source']} | Destination: {alert['destination']}",
+            (
+                f"Completed handshakes: {alert['evidence']['completed_handshakes']} / "
+                f"{alert['evidence']['observed_syn_attempts']}"
+            ),
+            f"Assessment: {alert['assessment']}",
+            f"Recommended action: {alert['recommended_action']}",
+            f"Limitation: {alert['limitation']}",
+        ])
+else:
+    report_lines.append("No security alerts generated.")
+
+
 # Save the report
 report_path.write_text(
     "\n".join(report_lines) + "\n",
@@ -304,7 +349,9 @@ json_report = {
     },
     "source_ip_counts": source_counts,
     "destination_ip_counts": destination_counts,
-    "scan_findings": scan_findings
+    "scan_findings": scan_findings,
+    "alert_schema_version": 1,
+    "alerts": security_alerts
 }
 
 json_filename = f"{pcap_path.stem}_summary.json"
