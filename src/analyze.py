@@ -3,7 +3,7 @@ from scapy.all import rdpcap, IP, TCP, UDP
 from argparse import ArgumentParser
 from scapy.error import Scapy_Exception
 import json
-from collections import defaultdict
+from detections import detect_syn_scans
 
 
 def analyze_protocols(packets):
@@ -192,57 +192,17 @@ else:
 print("\nPotential Port Scan Detection")
 print("-----------------------------")
 
-threshold = 5
-window_seconds = 60
+scan_findings = detect_syn_scans(packets)
 
-scan_attempts = defaultdict(set)
-
-for packet in packets:
-    if IP not in packet or TCP not in packet:
-        continue
-
-    flags = int(packet[TCP].flags)
-
-    is_syn = bool(flags & 0x02)
-    is_ack = bool(flags & 0x10)
-
-    if is_syn and not is_ack:
-        source = packet[IP].src
-        destination = packet[IP].dst
-        port = int(packet[TCP].dport)
-
-        # Group timestamps into fixed 60-second windows
-        window_id = int(float(packet.time) // window_seconds)
-
-        key = (source, destination, window_id)
-        scan_attempts[key].add(port)
-
-scan_findings = []
-
-for (source, destination, window_id), ports in sorted(
-    scan_attempts.items()
-):
-    if len(ports) >= threshold:
-        finding = {
-            "source": source,
-            "destination": destination,
-            "unique_ports": len(ports),
-            "ports": sorted(ports),
-            "window_seconds": window_seconds,
-            "window_start_unix": window_id * window_seconds
-        }
-
-        scan_findings.append(finding)
-
-        print("Potential TCP SYN port scan detected!")
-        print(f"Source: {source}")
-        print(f"Destination: {destination}")
-        print(f"Unique destination ports: {len(ports)}")
-        print(f"Ports: {sorted(ports)}")
+for finding in scan_findings:
+    print("Potential TCP SYN port scan detected!")
+    print(f"Source: {finding['source']}")
+    print(f"Destination: {finding['destination']}")
+    print(f"Unique destination ports: {finding['unique_ports']}")
+    print(f"Ports: {finding['ports']}")
 
 if not scan_findings:
     print("No potential TCP SYN port scans detected.")
-
 
 
 # Generate a network traffic report
@@ -356,6 +316,3 @@ json_path.write_text(
 )
 
 print(f"JSON report saved to: {json_path}")
-
-
-
